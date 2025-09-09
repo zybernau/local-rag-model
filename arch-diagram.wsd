@@ -1,0 +1,28 @@
+@startuml
+skinparam rectangle {
+  BackgroundColor white
+  BorderColor black
+}
+
+actor User
+
+rectangle "Upload PDF" as Upload
+rectangle "Ask Question" as Ask
+
+rectangle "Ollama (Local Runtime)" as Ollama {
+    rectangle "Embedding Model\n(nomic-embed-text)" as Embed
+    rectangle "LLM\n(Local LLM)" as LLM
+}
+
+database "Vector Database\n(FAISS)" as VectorDB
+
+User --> Upload : 1. Upload PDF
+User --> Ask : 2. Ask Question
+Upload --> Embed : Extract text\nand generate embeddings
+Embed --> VectorDB : Store embeddings
+Ask --> Embed : Generate question embeddings
+Embed --> VectorDB : Search relevant context
+VectorDB --> LLM : Return context
+LLM --> User : Final Answer
+
+@enduml
