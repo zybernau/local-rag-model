@@ -1,19 +1,22 @@
 import faiss
 # import openai
-import ollama
+import google.generativeai as genai
 import numpy as np
 import pickle
 import os
+from dotenv import load_dotenv
 
-# Set your OpenAI API key
-# openai.api_key = "sk-proj-.-....."
+load_dotenv()
+
+# Set your Google API key
+genai.configure(api_key=os.getenv("GOOGLE_API_KEY"))
 
 
 def ask_question(question):
     # Check if vector files exist
     if not os.path.exists("vectors.index") or not os.path.exists("chunks.pkl"):
         print("❌ Error: Vector database not found!")
-        print("🔧 Please run 'pdf_to_vectors.py' first to create the database.")
+        print("🔧 Please run 'pdf-vector.py' first to create the database.")
         return None
 
     try:
@@ -27,7 +30,7 @@ def ask_question(question):
         total_pages = data['total_pages']
 
         # Get question embedding
-        response = ollama.embeddings(model="nomic-embed-text:v1.5", prompt=question)
+        response = genai.embed_content(model="models/text-embedding-004", content=question, task_type="RETRIEVAL_QUERY")
         query_vector = np.array(response['embedding']).reshape(1, -1)
 
         # Search similar chunks
@@ -48,18 +51,13 @@ def ask_question(question):
 
         context = '\n\n'.join(context_parts)
 
-        # Get answer from Ollama with page context
-        response = ollama.chat(
-            model="qwen3:latest",  # or any other model you prefer
-            messages=[{
-                "role": "system",
-                "content": f"You are answering questions about a {total_pages}-page document. When providing answers, mention page numbers when relevant."
-            }, {
-                "role": "user",
-                "content": f"Context: {context}\n\nQuestion: {question}\n\nAnswer based on the context:"
-            }]
+        # Get answer from Gemini with page context
+        model = genai.GenerativeModel('gemini-2.5-pro')
+        response = model.generate_content(
+            f"You are answering questions about a {total_pages}-page document. When providing answers, mention page numbers when relevant."
+            f"Context: {context}\n\nQuestion: {question}\n\nAnswer based on the context:"
         )
-        return response['message']['content']
+        return response.text
 
     except Exception as e:
         print(f"❌ Error processing question: {str(e)}")

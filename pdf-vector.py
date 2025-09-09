@@ -1,12 +1,16 @@
 import faiss
-import ollama
+import google.generativeai as genai
 import PyPDF2
 import numpy as np
 import pickle
+import os
+from dotenv import load_dotenv
 
-# Set your OpenAI API key
-# openai.api_key = "sk-proj--sdfsf...."
-MODEL_NAME = "nomic-embed-text:v1.5"
+load_dotenv()
+
+# Set your Google API key
+genai.configure(api_key=os.getenv("GOOGLE_API_KEY"))
+MODEL_NAME = "models/text-embedding-004"
 # PDF_PATH = "v0.1_State_of_AI_in_Business_2025_Report.pdf"
 PDF_PATH = "cv-rajamohan.m_test.pdf"
 
@@ -50,19 +54,18 @@ def pdf_to_vectors(pdf_path):
 
     print(f"✂️  Created {len(chunks)} chunks")
 
-    # Get embeddings from ollama
-    print("🔄 Getting embeddings from ollama...")
+    # Get embeddings from Google
+    print("🔄 Getting embeddings from Google...")
     embeddings = []
     for i, chunk in enumerate(chunks):
         print(f"Processing {i + 1}/{len(chunks)}")
-        # response = openai.Embedding.create(input=chunk, model="text-embedding-ada-002")
-        response = ollama.embeddings(model=MODEL_NAME, prompt=chunk)
+        response = genai.embed_content(model=MODEL_NAME, content=chunk, task_type="RETRIEVAL_DOCUMENT")
         embeddings.append(response['embedding'])
 
     # Create FAISS index
     print("🗂️  Creating FAISS index...")
     embeddings = np.array(embeddings)
-    index = faiss.IndexFlatIP(768)  # OpenAI embeddings are 1536 dimensions
+    index = faiss.IndexFlatIP(768)  # Google's text-embedding-004 is 768 dimensions
     index.add(embeddings.astype('float32'))
 
     # Save to files
