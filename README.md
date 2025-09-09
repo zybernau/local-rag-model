@@ -1,24 +1,34 @@
-# PDF Question Answering with RAG
+# PDF Question Answering with RAG and Gemini
 
-This project implements a Retrieval-Augmented Generation (RAG) system to answer questions based on the content of a PDF file. It uses `ollama` for local LLM embeddings, `faiss` for efficient similarity search, and `PyPDF2` for PDF text extraction.
+This project implements a Retrieval-Augmented Generation (RAG) system to answer questions based on the content of a PDF file. It uses Google's Gemini models for generating embeddings and answering questions, `faiss` for efficient similarity search, and `PyPDF2` for PDF text extraction.
 
 ## Architecture
 
 The system works in two main stages:
 
-1.  **Indexing:** The `pdf-vector.py` script reads the text from the provided PDF (`cv-rajamohan.m_test.pdf`), splits it into manageable chunks, and generates vector embeddings for each chunk using a local language model via `ollama`. These vectors are then stored in a `faiss` index for fast retrieval. The text chunks themselves are saved in a `chunks.pkl` file.
+1.  **Indexing:** The `pdf-vector.py` script reads the text from a PDF, splits it into manageable chunks, and generates vector embeddings for each chunk using the `text-embedding-004` model from Google. These vectors are then stored in a `faiss` index for fast retrieval. The text chunks are saved in a `chunks.pkl` file.
 
-2.  **Querying:** The `question-vector.py` script takes a user's question, generates its vector embedding, and uses the `faiss` index to find the most similar text chunks from the PDF. These relevant chunks are then provided to the language model along with the original question to generate a concise and context-aware answer.
+2.  **Querying:** The `question-vector.py` script takes a user's question, generates its vector embedding, and uses the `faiss` index to find the most similar text chunks from the PDF. These relevant chunks are then provided to the `gemini-1.5-pro-latest` model along with the original question to generate a concise and context-aware answer.
+
 ![Architecture](image-1.png)
+
 ## Prerequisites
 
 Before running the project, ensure you have the following Python libraries installed:
 
 ```bash
-pip install faiss-cpu ollama pypdf2 numpy
+pip install google-generativeai faiss-cpu pypdf2 numpy python-dotenv
 ```
 
-You also need to have a local language model served by `ollama`.
+## Setup
+
+1.  **API Key:** You need a Google API key to use the Gemini models.
+    *   Get your key from [Google AI Studio](https://aistudio.google.com/app/apikey).
+    *   Create a file named `.env` in the root of the project.
+    *   Add your API key to the `.env` file like this:
+        ```
+        GOOGLE_API_KEY="YOUR_API_KEY_HERE"
+        ```
 
 ## Usage
 
