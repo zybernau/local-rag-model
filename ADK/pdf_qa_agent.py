@@ -1,7 +1,6 @@
-from typing import Dict, List, Optional
-import faiss
+from typing import Dict, List, Optional, Any
+import chromadb
 import numpy as np
-import pickle
 import os
 from dotenv import load_dotenv
 from dataclasses import dataclass
@@ -37,38 +36,43 @@ class PDFQAAgent:
     """Agent for PDF Question Answering using RAG"""
 
     def __init__(self):
-        self.index = None
-        self.chunks = None
-        self.metadata = None
+        # Initialize ChromaDB client
+        self.chroma_client = chromadb.PersistentClient(path="./chroma_db")
+        self.collection = self.chroma_client.get_or_create_collection(
+            name="pdf_chunks",
+            metadata={"hnsw:space": "cosine"}
+        )
         self.total_pages = None
 
     @log_step("Loading knowledge base")
     def load_knowledge_base(self) -> bool:
-        """Load the existing vector store and chunks."""
+        """Load the existing vector store metadata."""
         try:
-            self.index = faiss.read_index("vectors.index")
-            with open("chunks.pkl", "rb") as f:
-                data = pickle.load(f)
-            self.chunks = data['chunks']
-            self.metadata = data['metadata']
-            self.total_pages = data['total_pages']
+            # Get the first item's metadata to extract total_pages
+            results = self.collection.peek(limit=1)
+            if results['metadatas']:
+                self.total_pages = results['metadatas'][0]['total_pages']
             return True
         except Exception as e:
-            self.log.error(f"Failed to load knowledge base: {str(e)}")
+            logger.error(f"Failed to load knowledge base: {str(e)}")
             return False
 
     @log_step("Searching context")
-    def search_context(self, query_vector: np.ndarray, top_k: int = 3) -> List[Dict]:
+    def search_context(self, query_vector: List[float], top_k: int = 3) -> List[Dict]:
         """Search for relevant context using the query vector."""
-        scores, indices = self.index.search(query_vector.astype('float32'), top_k)
-        results = []
-        for score, idx in zip(scores[0], indices[0]):
-            results.append({
-                'text': self.chunks[idx],
-                'page': self.metadata[idx]['estimated_page'],
-                'score': float(score)
+        results = self.collection.query(
+            query_embeddings=[query_vector],
+            n_results=top_k
+        )
+
+        context_results = []
+        for i in range(len(results['ids'][0])):
+            context_results.append({
+                'text': results['documents'][0][i],
+                'page': results['metadatas'][0][i]['estimated_page'],
+                'score': float(results['distances'][0][i])
             })
-        return results
+        return context_results
 
     @log_step("Formatting context")
     def format_context(self, context_chunks: List[Dict]) -> str:

@@ -33,3 +33,11 @@ venv.bak
 # Project specific
 *.pkl
 *.index
+
+# Database files
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+chroma_db/

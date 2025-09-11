@@ -52,7 +52,8 @@ def ask_question(question):
         context = '\n\n'.join(context_parts)
 
         # Get answer from Gemini with page context
-        model = genai.GenerativeModel('gemini-2.5-pro')
+        # gemini modals - gemini-2.0-flash, gemini-2.5-pro, gemini-1.5-pro-latest
+        model = genai.GenerativeModel('gemini-2.0-flash')
         response = model.generate_content(
             f"You are answering questions about a {total_pages}-page document. When providing answers, mention page numbers when relevant."
             f"Context: {context}\n\nQuestion: {question}\n\nAnswer based on the context:"

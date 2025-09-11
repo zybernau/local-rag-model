@@ -48,10 +48,17 @@ with st.sidebar:
                     st.error("Error processing PDF")
 
 # Main content area
-if os.path.exists("vectors.index"):
-    # Load the knowledge base if needed
-    if not st.session_state.agent.chunks:
-        st.session_state.agent.load_knowledge_base()
+try:
+    # Try to load the knowledge base
+    if st.session_state.agent.load_knowledge_base():
+        has_data = True
+    else:
+        has_data = False
+except Exception as e:
+    has_data = False
+    st.error(f"Error loading knowledge base: {str(e)}")
+
+if has_data:
 
     st.header("❓ Ask a Question")
     question = st.text_input("Enter your question about the document:")
@@ -65,7 +72,7 @@ if os.path.exists("vectors.index"):
                     content=question,
                     task_type="RETRIEVAL_QUERY"
                 )
-                query_vector = np.array(response['embedding']).reshape(1, -1)
+                query_vector = response['embedding']
 
                 # Get relevant context
                 context_chunks = st.session_state.agent.search_context(query_vector)

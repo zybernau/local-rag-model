@@ -1,10 +1,11 @@
-from typing import Tuple, List, Dict
+from typing import Tuple, List, Dict, Any
 import PyPDF2
 import numpy as np
-import faiss
+import chromadb
 import google.generativeai as genai
 import os
 from dotenv import load_dotenv
+from chromadb.utils import embedding_functions
 
 # Load environment variables
 load_dotenv()
@@ -15,8 +16,14 @@ genai.configure(api_key=os.getenv("GOOGLE_API_KEY"))
 class PDFProcessor:
     def __init__(self):
         self.embedding_model = "models/text-embedding-004"
-        # self.llm_model = "gemini-1.5-pro-latest"
-        self.llm_model = "gemini-2.5-pro"
+        self.llm_model = "gemini-2.0-flash"
+        # Initialize ChromaDB
+        self.chroma_client = chromadb.PersistentClient(path="./chroma_db")
+        # Create or get the collection
+        self.collection = self.chroma_client.get_or_create_collection(
+            name="pdf_chunks",
+            metadata={"hnsw:space": "cosine"}
+        )
 
     def extract_text_from_pdf(self, pdf_path: str) -> Tuple[str, int]:
         """Extract text from PDF and return text and total pages."""
@@ -62,25 +69,30 @@ class PDFProcessor:
             embeddings.append(response['embedding'])
         return np.array(embeddings)
 
-    def create_vector_store(self, embeddings: np.ndarray) -> faiss.IndexFlatIP:
-        """Create and return a FAISS index."""
-        index = faiss.IndexFlatIP(768)  # embedding dimension
-        index.add(embeddings.astype('float32'))
-        return index
+    def store_in_chroma(self, chunks: List[str], embeddings: List[List[float]],
+                      metadata: List[Dict], total_pages: int) -> None:
+        """Store chunks and embeddings in ChromaDB."""
+        # Clear existing data
+        self.collection.delete()
 
-    def save_vector_store(self, index: faiss.IndexFlatIP, chunks: List[str],
-                         metadata: List[Dict], total_pages: int) -> None:
-        """Save the vector store and related data."""
-        faiss.write_index(index, "vectors.index")
-        with open("chunks.pkl", "wb") as f:
-            pickle.dump({
-                'chunks': chunks,
-                'metadata': metadata,
-                'total_pages': total_pages
-            }, f)
+        # Add documents with their embeddings and metadata
+        self.collection.add(
+            embeddings=embeddings,
+            documents=chunks,
+            metadatas=[{**meta, 'total_pages': total_pages} for meta in metadata],
+            ids=[f"chunk_{i}" for i in range(len(chunks))]
+        )
+
+    def query_chroma(self, query_embedding: List[float], n_results: int = 3) -> Dict[str, Any]:
+        """Query the ChromaDB collection."""
+        results = self.collection.query(
+            query_embeddings=[query_embedding],
+            n_results=n_results
+        )
+        return results
 
     def process_pdf(self, pdf_path: str) -> bool:
-        """Process a PDF file and create the vector store."""
+        """Process a PDF file and store in ChromaDB."""
         try:
             # Extract text
             text, total_pages = self.extract_text_from_pdf(pdf_path)
@@ -91,13 +103,13 @@ class PDFProcessor:
             # Get embeddings
             embeddings = self.get_embeddings(chunks)
 
-            # Create and save vector store
-            index = self.create_vector_store(embeddings)
-            self.save_vector_store(index, chunks, chunk_metadata, total_pages)
+            # Store in ChromaDB
+            self.store_in_chroma(chunks, embeddings.tolist(), chunk_metadata, total_pages)
 
             return True
         except Exception as e:
             print(f"Error processing PDF: {str(e)}")
+            return False
             return False
 
     def get_answer(self, question: str) -> str:
